@@ -17,6 +17,7 @@ import {
 const servers = new Map();
 const previewServers = new Map();
 let pendingPrMeme = null;
+let prCommentMemeReviewKey = "";
 let lastAssistantTurn = { id: "", completedAt: 0, styles: [] };
 
 function escapeHtml(value) {
@@ -110,9 +111,15 @@ function renderHtml(profile, profiles, activeName, memeIndex) {
     .censor-switch::after { content: ""; position: absolute; top: 3px; left: ${profile.censorSafe ? "29px" : "3px"};
       width: 20px; height: 20px; border-radius: 50%; background: white; transition: left .15s ease; }
     .censor-status { font-weight: 800; color: ${profile.censorSafe ? "#16a34a" : "#dc2626"}; }
-    .pr-memes { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:12px;
-      padding:10px 12px; border:1px solid var(--lp-border); border-radius:6px; background:var(--lp-control); }
-    .pr-memes input { width:20px; min-height:20px; accent-color:#7c3aed; }
+    .pr-memes-group { margin-top:12px; padding:8px 10px 4px; border:1px solid var(--lp-border);
+      border-radius:6px; background:var(--lp-control); }
+    .pr-memes-group strong { display:block; font-size:12px; margin-bottom:3px; }
+    .pr-memes { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:32px;
+      padding:4px 0; }
+    .pr-memes + .pr-memes { border-top:1px solid var(--lp-border); }
+    .pr-memes span { display:flex; min-width:0; flex-direction:column; }
+    .pr-memes small { margin-top:1px; color:var(--lp-muted); font-size:10px; }
+    .pr-memes input { width:18px; min-height:18px; accent-color:#7c3aed; }
     button.wide { grid-column: 1 / -1; }
     .profile-card { padding: 12px 14px; }
     .profile-label { display: block; margin-bottom: 5px; color: var(--lp-muted); font-size: 11px;
@@ -315,10 +322,21 @@ function renderHtml(profile, profiles, activeName, memeIndex) {
       <button class="censor-switch" data-reaction="${profile.censorSafe ? "censor-off" : "censor-safe"}"
         role="switch" aria-checked="${profile.censorSafe}" aria-label="Censor-safe"></button>
     </div>
-    <label class="pr-memes">
-      <span><strong>Suggest memes in PRs</strong></span>
-      <input id="prMemes" type="checkbox" ${profile.suggestPrMemes ? "checked" : ""}>
-    </label>
+    <div class="pr-memes-group">
+      <strong>Pull request memes</strong>
+      <label class="pr-memes">
+        <span>On approval<small>After approving someone else's PR</small></span>
+        <input id="prApprovalMemes" type="checkbox" ${profile.suggestPrMemesOnApproval ? "checked" : ""}>
+      </label>
+      <label class="pr-memes">
+        <span>When creating<small>Opening a new PR</small></span>
+        <input id="prCreateMemes" type="checkbox" ${profile.suggestPrMemesOnCreate ? "checked" : ""}>
+      </label>
+      <label class="pr-memes">
+        <span>Review comments<small>Max. one fitting meme per review</small></span>
+        <input id="prCommentMemes" type="checkbox" ${profile.suggestPrMemesInComments ? "checked" : ""}>
+      </label>
+    </div>
   </section>
   <section class="card react-card">
     <div class="eyebrow">React to the last answer</div>
@@ -642,8 +660,18 @@ function renderHtml(profile, profiles, activeName, memeIndex) {
       turnId: currentTurnId,
     })));
   }
-  document.querySelector("#prMemes").addEventListener("change", (event) =>
-    run(() => post("/api/reaction", { reaction: event.target.checked ? "pr-memes-on" : "pr-memes-off" })));
+  document.querySelector("#prApprovalMemes").addEventListener("change", (event) =>
+    run(() => post("/api/reaction", {
+      reaction: event.target.checked ? "pr-approval-memes-on" : "pr-approval-memes-off"
+    })));
+  document.querySelector("#prCreateMemes").addEventListener("change", (event) =>
+    run(() => post("/api/reaction", {
+      reaction: event.target.checked ? "pr-create-memes-on" : "pr-create-memes-off"
+    })));
+  document.querySelector("#prCommentMemes").addEventListener("change", (event) =>
+    run(() => post("/api/reaction", {
+      reaction: event.target.checked ? "pr-comment-memes-on" : "pr-comment-memes-off"
+    })));
   document.querySelector("#profile").addEventListener("change", (event) =>
     run(() => post("/api/profile/switch", { name: event.target.value })));
 
@@ -878,6 +906,11 @@ function renderHtml(profile, profiles, activeName, memeIndex) {
       kymInput.value = selectedMeme.knowYourMemeUrl || "";
       kymLink.hidden = !selectedMeme.knowYourMemeUrl;
       if (selectedMeme.knowYourMemeUrl) kymLink.href = selectedMeme.knowYourMemeUrl;
+      galleryIdentityHint.value = "";
+      galleryIdentityHint.hidden = true;
+      reanalyzeIdentity.hidden = true;
+      reanalyzeIdentity.disabled = true;
+      document.querySelector("#showIdentityHint").hidden = false;
       document.querySelector("#galleryUsageGuidance").value = selectedMeme.usageHints || "";
       zonesVisible = false;
       exampleVisible = false;
@@ -1235,6 +1268,11 @@ function renderHtml(profile, profiles, activeName, memeIndex) {
       selectedMeme = updated;
       updateMemeCard(updated);
       document.querySelector("#detailTitle").textContent = updated.template || updated.file;
+      galleryIdentityHint.value = "";
+      galleryIdentityHint.hidden = true;
+      reanalyzeIdentity.hidden = true;
+      document.querySelector("#showIdentityHint").hidden = false;
+      document.querySelector("#showIdentityHint").focus();
       filterLibrary();
     } catch (error) {
       document.querySelector("#memeStatus").textContent = error.message;
@@ -1990,7 +2028,7 @@ const session = await joinSession({
                         properties: {
                             reaction: {
                                 type: "string",
-                                enum: ["hit", "miss", "humor+", "humor-", "humor-stop", "images-on", "images-rare", "images-off", "censor-safe", "censor-off", "pr-memes-on", "pr-memes-off"],
+                                enum: ["hit", "miss", "humor+", "humor-", "humor-stop", "images-on", "images-rare", "images-off", "censor-safe", "censor-off", "pr-memes-on", "pr-memes-off", "pr-approval-memes-on", "pr-approval-memes-off", "pr-create-memes-on", "pr-create-memes-off", "pr-comment-memes-on", "pr-comment-memes-off"],
                             },
                         },
                         required: ["reaction"],
@@ -2072,7 +2110,9 @@ const session = await joinSession({
                             ? prCaptionTexts(image,
                                 String(pendingPrMeme?.caption || suggestPrMeme(prPrompt, {
                                     ...(await loadProfile()),
-                                    suggestPrMemes: true,
+                                    suggestPrMemesOnApproval: true,
+                                    suggestPrMemesOnCreate: true,
+                                    suggestPrMemesInComments: true,
                                     level: 4,
                                 })?.caption || "Pull request fixed. New questions discovered."))
                             : String(ctx.input.caption || "").split(/\r?\n|\s*[|]\s*/).map((value) => value.trim()).filter(Boolean),
@@ -2099,7 +2139,15 @@ const session = await joinSession({
                 await saveActiveProfile(applyReaction(await loadProfile(), reaction));
             }
             const profile = await loadProfile();
-            const prSuggestion = suggestPrMeme(input.prompt, profile);
+            let prSuggestion = suggestPrMeme(input.prompt, profile);
+            if (prSuggestion?.kind === "comment") {
+                const reviewKey = input.prompt.match(/(?:pull\/|#)(\d+)/i)?.[1]
+                    || input.prompt.slice(0, 160);
+                if (prCommentMemeReviewKey === reviewKey) prSuggestion = null;
+                else prCommentMemeReviewKey = reviewKey;
+            } else if (prSuggestion?.kind === "approval" || prSuggestion?.kind === "create") {
+                prCommentMemeReviewKey = "";
+            }
             if (prSuggestion) pendingPrMeme = prSuggestion;
             else pendingPrMeme = null;
             const context = [profileContext(profile)];

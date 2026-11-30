@@ -12,7 +12,9 @@ export const defaultProfile = {
     misses: 0,
     ratedTurnId: "",
     styleScores: {},
-    suggestPrMemes: false,
+    suggestPrMemesOnApproval: false,
+    suggestPrMemesOnCreate: false,
+    suggestPrMemesInComments: false,
 };
 export function parseStyleScores(value) {
     try {
@@ -89,6 +91,7 @@ export function parseProfile(text) {
         const match = text.match(new RegExp(`^- ${name}: (.+)$`, "m"));
         return match?.[1]?.trim() || fallback;
     };
+    const legacyPrMemes = value("Suggest memes in PRs", "false") === "true";
     return {
         level: Math.max(0, Math.min(4, Number.parseInt(value("Level", "2/4"), 10))),
         images: value("Images", "rare"),
@@ -99,7 +102,12 @@ export function parseProfile(text) {
         misses: number("Misses", 0),
         ratedTurnId: value("Rated turn", ""),
         styleScores: parseStyleScores(value("Learned humor", "{}")),
-        suggestPrMemes: value("Suggest memes in PRs", "false") === "true",
+        suggestPrMemesOnApproval: value("Suggest memes on PR approval",
+            String(legacyPrMemes)) === "true",
+        suggestPrMemesOnCreate: value("Suggest memes when creating PRs",
+            String(legacyPrMemes)) === "true",
+        suggestPrMemesInComments: value("Suggest memes in PR review comments",
+            String(legacyPrMemes)) === "true",
     };
 }
 
@@ -119,7 +127,9 @@ export function profileMarkdown(profile) {
 - Misses: ${profile.misses}
 - Rated turn: ${profile.ratedTurnId}
 - Learned humor: ${learnedHumor}
-- Suggest memes in PRs: ${profile.suggestPrMemes}
+- Suggest memes on PR approval: ${profile.suggestPrMemesOnApproval}
+- Suggest memes when creating PRs: ${profile.suggestPrMemesOnCreate}
+- Suggest memes in PR review comments: ${profile.suggestPrMemesInComments}
 - Style: concise, playful, technically precise
 - Never joke in commits, security findings, production incidents, or when safety is at stake
 `;
@@ -136,7 +146,9 @@ export function normalizeProfile(profile) {
         misses: Math.max(0, Number(profile.misses) || 0),
         ratedTurnId: String(profile.ratedTurnId || ""),
         styleScores: normalizeStyleScores(profile.styleScores),
-        suggestPrMemes: profile.suggestPrMemes === true,
+        suggestPrMemesOnApproval: profile.suggestPrMemesOnApproval === true,
+        suggestPrMemesOnCreate: profile.suggestPrMemesOnCreate === true,
+        suggestPrMemesInComments: profile.suggestPrMemesInComments === true,
     };
 }
 
@@ -298,10 +310,32 @@ export function applyReaction(profile, reaction, turnStyles = []) {
             next.censorSafe = false;
             break;
         case "pr-memes-on":
-            next.suggestPrMemes = true;
+            next.suggestPrMemesOnApproval = true;
+            next.suggestPrMemesOnCreate = true;
+            next.suggestPrMemesInComments = true;
             break;
         case "pr-memes-off":
-            next.suggestPrMemes = false;
+            next.suggestPrMemesOnApproval = false;
+            next.suggestPrMemesOnCreate = false;
+            next.suggestPrMemesInComments = false;
+            break;
+        case "pr-approval-memes-on":
+            next.suggestPrMemesOnApproval = true;
+            break;
+        case "pr-approval-memes-off":
+            next.suggestPrMemesOnApproval = false;
+            break;
+        case "pr-create-memes-on":
+            next.suggestPrMemesOnCreate = true;
+            break;
+        case "pr-create-memes-off":
+            next.suggestPrMemesOnCreate = false;
+            break;
+        case "pr-comment-memes-on":
+            next.suggestPrMemesInComments = true;
+            break;
+        case "pr-comment-memes-off":
+            next.suggestPrMemesInComments = false;
             break;
         default:
             throw new CanvasError("invalid_reaction", `Unknown reaction: ${reaction}`);
@@ -349,10 +383,17 @@ export function suggestPrMeme(prompt, profile) {
     const text = String(prompt || "").toLowerCase();
     if (!/\b(pr|pull request|merge request)\b/.test(text)) return null;
     const isReview = /\b(review|riwju|code review|sprawdź|sprawdz|zreviewuj)\b/.test(text);
-    const isOwn = /\b(create|open|prepare|submit|mojego|mój|my)\b/.test(text);
-    if (!profile.suggestPrMemes) return null;
-    if (isReview && profile.level < 4) return null;
-    if (!isReview && !isOwn) return null;
+    const isApproval = /\b(approve|approval|accept|merge|zaakceptuj|aprobuj|zatwierdź|zatwierdz|zmerguj)\b/.test(text);
+    const isCreate = /\b(create|open|prepare|submit|new pr|mojego|mój|my pr)\b/.test(text);
+    const kind = isApproval ? "approval" : isCreate ? "create" : isReview ? "comment" : null;
+    if (!kind) return null;
+    const enabled = {
+        approval: profile.suggestPrMemesOnApproval,
+        create: profile.suggestPrMemesOnCreate,
+        comment: profile.suggestPrMemesInComments,
+    }[kind];
+    if (!enabled) return null;
+    if (kind === "comment" && profile.level < 4) return null;
     const suggestions = [
         { tags: ["refactor", "cleanup"], caption: "PR: trzy linijki zmiany, czternaście komentarzy o architekturze wszechświata" },
         { tags: ["fix", "bug", "ci"], caption: "Naprawiono jeden bug. Pozostałe stworzyły nową partię roboczą." },
@@ -361,19 +402,22 @@ export function suggestPrMeme(prompt, profile) {
     ];
     const matched = suggestions.find((item) => item.tags.some((tag) => text.includes(tag)))
         || { tags: [], caption: "Kolejny PR. Trzydziesta minuta spotkania nr 1." };
-    return { prompt: prompt.slice(0, 500), caption: matched.caption, tags: matched.tags };
+    return { kind, prompt: prompt.slice(0, 500), caption: matched.caption, tags: matched.tags };
 }
 
 export function prMemeInstructions(pendingPrMeme) {
     if (!pendingPrMeme) return "";
     return [
         "Lolpilot detected a PR review meme suggestion.",
+        `Suggestion kind: ${pendingPrMeme.kind}`,
         `Initial caption idea: ${pendingPrMeme.caption}`,
         `PR context: ${pendingPrMeme.prompt}`,
         "Use the matched meme's full generation context: usage guidance, caption rules, tone/emotion, zone hints, examples as format references, successful captions, and feedback constraints.",
         "Open or focus the exact lolpilot-meme-preview instanceId \"lolpilot-pr-preview\" in PR mode with the chosen memeId, this PR context, and the generated captions so the user can approve the image before publication.",
         "Reuse that instanceId for every regenerate; never create another PR meme panel.",
-        "Use this only at humor level 4/4 and only after the substantive review findings, as an optional P.S. suggestion at the very end.",
+        pendingPrMeme.kind === "comment"
+            ? "For review comments, suggest at most one meme for the entire review and only if the review found a genuinely fitting moment."
+            : "Use this only after the substantive PR action or findings as an optional extra.",
         "Never mix the meme into a blocking finding or security/reliability result.",
         "Do not upload, attach, or publish any meme to GitHub without explicit user confirmation in this turn.",
     ].join(" ");
