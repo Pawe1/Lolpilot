@@ -121,15 +121,24 @@ function renderHtml(profile, profiles, activeName, memeIndex) {
     .pr-memes small { margin-top:1px; color:var(--lp-muted); font-size:10px; }
     .pr-memes input { width:18px; min-height:18px; accent-color:#7c3aed; }
     button.wide { grid-column: 1 / -1; }
-    .profile-card { padding: 12px 14px; }
+    .profile-card { padding: 9px 12px; }
+    .profile-summary { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:28px; }
+    .profile-summary-copy { min-width:0; }
+    .profile-summary-copy small { display:block; color:var(--lp-muted); font-size:10px;
+      font-weight:700; letter-spacing:.05em; text-transform:uppercase; }
+    .profile-summary-copy strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    #toggleProfile { min-height:30px; padding:5px 9px; }
+    .profile-editor { display:none; margin-top:8px; }
+    .profile-card.expanded .profile-editor { display:block; }
+    .profile-card.expanded .profile-summary { padding-bottom:7px; border-bottom:1px solid var(--lp-border); }
     .profile-label { display: block; margin-bottom: 5px; color: var(--lp-muted); font-size: 11px;
       font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
     .profile-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; }
-    .profile-row button, .profile-row .export { padding: 8px 10px; }
-    #new { min-width: 104px; }
-    .profile-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
-    .transfer-actions { display: grid; grid-template-columns: 104px 104px; gap: 8px; }
-    select, input { width: 100%; padding: 8px 10px; }
+    .profile-row button, .profile-row .export { min-height:34px; padding:5px 9px; }
+    #new { min-width: 92px; }
+    .profile-actions { display: flex; align-items:center; justify-content:space-between; gap:6px; margin-top:6px; }
+    .transfer-actions { display:grid; grid-template-columns:92px 92px; gap:6px; }
+    select, input { width:100%; padding:6px 9px; }
     .stats { display: flex; flex-wrap: wrap; gap: 18px; color: var(--lp-muted); }
     .stats strong { color: inherit; }
     .status { min-height: 20px; margin-top: 10px; color: #8b5cf6; text-align: center; font-weight: 650; }
@@ -137,7 +146,7 @@ function renderHtml(profile, profiles, activeName, memeIndex) {
     .build-stamp { margin: 14px 0 0; padding-top: 8px; border-top: 1px solid var(--lp-border);
       color: var(--lp-muted); font: 11px/1.3 var(--font-mono, Consolas, monospace); text-align: center; }
     a.export, .import { display: inline-grid; grid-auto-flow: column; align-items: center; justify-content: center; gap: 6px;
-      width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--lp-border); border-radius: 5px;
+      width:100%; min-height:34px; padding:5px 9px; border:1px solid var(--lp-border); border-radius:5px;
       color: inherit; background: var(--lp-control); font-weight: 700; text-decoration: none; }
     .arrow { color: #000; font-size: 20px; font-weight: 900; line-height: 1; }
     body[data-color-mode="dark"] .arrow, html[data-dark-theme] .arrow, :root:not([data-light-theme]) .arrow {
@@ -145,7 +154,7 @@ function renderHtml(profile, profiles, activeName, memeIndex) {
       filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
     }
     #importFile { display: none; }
-    #delete { width: 104px; min-height: 42px; color: #fff; border-color: #be123c; background: #be123c; }
+    #delete { width:92px; min-height:34px; color:#fff; border-color:#be123c; background:#be123c; }
     .meme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 10px; margin-top: 12px; }
     .meme-status { min-height: 20px; margin-top: 9px; color: #dc2626; font-weight: 650; }
     .meme-card { position: relative; display: block; min-width: 0; padding: 0; overflow: hidden; text-align: left;
@@ -284,19 +293,28 @@ function renderHtml(profile, profiles, activeName, memeIndex) {
     <div><h1>Lolpilot</h1><p class="tagline">Tune the vibe. Don't break the facts.</p></div>
   </div>
 
-  <section class="card profile-card">
-    <label class="profile-label" for="profile">Selected profile</label>
-    <div class="profile-row">
-      <select id="profile">${options}</select>
-      <button id="new" class="neutral" title="Create new profile">＋ New</button>
-    </div>
-    <div class="profile-actions">
-      <div class="transfer-actions">
-        <a class="export" href="/api/export" title="Export active profile"><span class="arrow">⬆</span> Export</a>
-        <button id="import" class="import" title="Import profile JSON"><span class="arrow">⬇</span> Import</button>
-        <input id="importFile" type="file" accept=".json,application/json">
+  <section class="card profile-card" id="profileCard">
+    <div class="profile-summary">
+      <div class="profile-summary-copy">
+        <small>Selected profile</small>
+        <strong id="activeProfileName">${escapeHtml(activeName)}</strong>
       </div>
-      <button id="delete" title="Delete selected profile">❌ Delete</button>
+      <button id="toggleProfile" class="neutral" type="button" aria-expanded="false">Manage</button>
+    </div>
+    <div class="profile-editor">
+      <label class="profile-label" for="profile">Selected profile</label>
+      <div class="profile-row">
+        <select id="profile">${options}</select>
+        <button id="new" class="neutral" title="Create new profile">＋ New</button>
+      </div>
+      <div class="profile-actions">
+        <div class="transfer-actions">
+          <a class="export" href="/api/export" title="Export active profile"><span class="arrow">⬆</span> Export</a>
+          <button id="import" class="import" title="Import profile JSON"><span class="arrow">⬇</span> Import</button>
+          <input id="importFile" type="file" accept=".json,application/json">
+        </div>
+        <button id="delete" title="Delete selected profile">❌ Delete</button>
+      </div>
     </div>
   </section>
 
@@ -674,6 +692,17 @@ function renderHtml(profile, profiles, activeName, memeIndex) {
     })));
   document.querySelector("#profile").addEventListener("change", (event) =>
     run(() => post("/api/profile/switch", { name: event.target.value })));
+  const profileCard = document.querySelector("#profileCard");
+  const toggleProfile = document.querySelector("#toggleProfile");
+  const setProfileExpanded = (expanded) => {
+    profileCard.classList.toggle("expanded", expanded);
+    toggleProfile.textContent = expanded ? "Hide" : "Manage";
+    toggleProfile.setAttribute("aria-expanded", String(expanded));
+    sessionStorage.setItem("lolpilotProfileExpanded", expanded ? "1" : "0");
+  };
+  toggleProfile.addEventListener("click", () =>
+    setProfileExpanded(!profileCard.classList.contains("expanded")));
+  setProfileExpanded(sessionStorage.getItem("lolpilotProfileExpanded") === "1");
 
   async function importMemeResult(result, navigate = true, startAnalysis = true) {
     status.textContent = "Imported. Agent analysis will run next.";
