@@ -1,6 +1,48 @@
 {
   "version": 1,
   "initialization": "module",
+  "tools": [
+    {
+      "name": "show_lolpilot_meme",
+      "description": "Open or focus Lolpilot's meme preview canvas in the current session. Use this instead of host canvas tools when they are unavailable.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "memeId": {
+            "type": "string",
+            "description": "Exact meme id. Omit when query is supplied."
+          },
+          "query": {
+            "type": "string",
+            "description": "Find the best meme by topic, usage guidance, or tags."
+          },
+          "caption": {
+            "type": "string",
+            "description": "One caption, or values separated by newline or |."
+          },
+          "captions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Caption text in saved zone order."
+          },
+          "instanceId": {
+            "type": "string",
+            "description": "Stable panel id. Defaults to lolpilot-meme-preview."
+          },
+          "prMode": {
+            "type": "boolean",
+            "description": "Open with PR publication controls."
+          },
+          "prPrompt": {
+            "type": "string",
+            "description": "PR context used by PR preview."
+          }
+        }
+      }
+    }
+  ],
   "canvases": [
     {
       "id": "lolpilot-reactions",

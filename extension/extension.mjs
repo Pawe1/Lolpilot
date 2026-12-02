@@ -2003,6 +2003,59 @@ if (allowDismiss) canvas.addEventListener("click", () => {
 }
 
 const session = await joinSession({
+    tools: [
+        {
+            name: "show_lolpilot_meme",
+            description: "Open or focus Lolpilot's meme preview canvas in the current session. Use this instead of host canvas tools when they are unavailable.",
+            parameters: {
+                type: "object",
+                properties: {
+                    memeId: { type: "string", description: "Exact meme id. Omit when query is supplied." },
+                    query: { type: "string", description: "Find the best meme by topic, usage guidance, or tags." },
+                    caption: { type: "string", description: "One caption, or values separated by newline or |." },
+                    captions: { type: "array", items: { type: "string" }, description: "Caption text in saved zone order." },
+                    instanceId: { type: "string", description: "Stable panel id. Defaults to lolpilot-meme-preview." },
+                    prMode: { type: "boolean", description: "Open with PR publication controls." },
+                    prPrompt: { type: "string", description: "PR context used by PR preview." },
+                },
+            },
+            handler: async (args) => {
+                const index = await loadMemeIndex();
+                const image = args.memeId
+                    ? index.images.find((candidate) => candidate.id === String(args.memeId))
+                    : args.query
+                        ? findMemes(index, String(args.query))[0]
+                        : null;
+                if (!image) throw new CanvasError(
+                    "meme_not_found",
+                    "Provide memeId or query that matches an analyzed local meme."
+                );
+                const captions = Array.isArray(args.captions)
+                    ? args.captions.map(String)
+                    : String(args.caption || "").split(/\r?\n|\s*[|]\s*/).map((value) => value.trim()).filter(Boolean);
+                const instanceId = String(args.instanceId || (
+                    args.prMode ? "lolpilot-pr-preview" : "lolpilot-meme-preview"
+                ));
+                const opened = await session.rpc.canvas.open({
+                    extensionId: "user:lolpilot",
+                    canvasId: "lolpilot-meme-preview",
+                    instanceId,
+                    input: {
+                        memeId: image.id,
+                        captions,
+                        prMode: args.prMode === true,
+                        prPrompt: String(args.prPrompt || ""),
+                    },
+                });
+                return {
+                    memeId: image.id,
+                    template: image.template || image.file,
+                    instanceId,
+                    canvas: opened,
+                };
+            },
+        },
+    ],
     canvases: [
         createCanvas({
             id: "lolpilot-reactions",
