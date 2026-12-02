@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "initialization": "module",
+  "canvases": [
+    {
+      "id": "lolpilot-reactions",
+      "displayName": "Lolpilot",
+      "description": "Rate the last response and tune humor and image frequency.",
+      "actions": [
+        {
+          "name": "get_profile",
+          "description": "Read the active Lolpilot profile"
+        },
+        {
+          "name": "get_pr_meme_suggestion",
+          "description": "Read the pending opt-in meme suggestion for a pull request"
+        },
+        {
+          "name": "list_profiles",
+          "description": "List saved Lolpilot profiles"
+        },
+        {
+          "name": "analyze_pending_memes",
+          "description": "Analyze all pending Lolpilot memes with vision"
+        },
+        {
+          "name": "retry_failed_analyses",
+          "description": "Retry analyses that failed before producing any title or metadata"
+        },
+        {
+          "name": "find_meme",
+          "description": "Find a local meme by clue or tags",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string",
+                "minLength": 1
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5
+              }
+            },
+            "required": [
+              "query"
+            ]
+          }
+        },
+        {
+          "name": "react",
+          "description": "Apply a Lolpilot reaction or preference",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "reaction": {
+                "type": "string",
+                "enum": [
+                  "hit",
+                  "miss",
+                  "humor+",
+                  "humor-",
+                  "humor-stop",
+                  "images-on",
+                  "images-rare",
+                  "images-off",
+                  "censor-safe",
+                  "censor-off",
+                  "pr-memes-on",
+                  "pr-memes-off",
+                  "pr-approval-memes-on",
+                  "pr-approval-memes-off",
+                  "pr-create-memes-on",
+                  "pr-create-memes-off",
+                  "pr-comment-memes-on",
+                  "pr-comment-memes-off"
+                ]
+              }
+            },
+            "required": [
+              "reaction"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "lolpilot-meme-preview",
+      "displayName": "Lolpilot Meme",
+      "description": "Show one selected meme beside the conversation; click to close.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "memeId": {
+            "type": "string"
+          },
+          "caption": {
+            "type": "string",
+            "description": "One caption, or captions separated by a newline or | in caption-zone order."
+          },
+          "captions": {
+            "type": "array",
+            "description": "Caption text for each saved caption zone, in reading order.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "prMode": {
+            "type": "boolean",
+            "description": "Show PR publication controls and regenerate the meme from PR context."
+          },
+          "prPrompt": {
+            "type": "string",
+            "description": "The pull-request task or review context used to generate the meme."
+          }
+        },
+        "required": []
+      }
+    }
+  ]
+}
